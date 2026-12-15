@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice Recorder &amp; Transcriber</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root{--bg:#0f1420;--card:#1a2233;--card2:#222d42;--text:#eef2f8;--muted:#9fb0c3;
+        --accent:#e5484d;--accent2:#3e9bff;--ok:#46a758;--warn:#f5a524;--border:#2c3a52}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  /* Top padding clears the launcher's Awake / ✕ overlay when embedded;
+     right padding keeps the title clear of it too. */
+  header{padding:3.6rem 7.5rem .4rem 1rem;max-width:760px;margin:0 auto}
+  header h1{font-size:1.45rem;margin:0}
+  header .sub{color:var(--muted);font-size:.9rem;margin-top:.15rem}
+  main{max-width:760px;margin:0 auto;padding:.6rem 1rem 3rem}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;
+        padding:1rem;margin:.8rem 0}
+  .banner{border-radius:12px;padding:.7rem .9rem;font-size:.92rem;margin:.8rem 0;display:none}
+  .banner.warn{display:block;background:#3a2c10;border:1px solid var(--warn)}
+  .banner.info{display:block;background:#14283f;border:1px solid var(--accent2)}
+  button{font:inherit;border:0;border-radius:999px;padding:.65rem 1.2rem;cursor:pointer;
+         background:var(--card2);color:var(--text);min-height:44px}
+  button:disabled{opacity:.45;cursor:default}
+  button.primary{background:var(--accent2);color:#fff;font-weight:600}
+  button.danger{background:transparent;color:#ff8589;border:1px solid #6e2b2e}
+  button.small{padding:.4rem .85rem;min-height:38px;font-size:.92rem}
+  #recordBtn{width:96px;height:96px;border-radius:50%;background:var(--accent);color:#fff;
+             font-size:2rem;display:flex;align-items:center;justify-content:center;margin:0 auto;
+             box-shadow:0 4px 24px rgba(229,72,77,.45)}
+  #recordBtn.recording{animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+  .recwrap{text-align:center}
+  #timer{font-size:1.9rem;font-variant-numeric:tabular-nums;margin:.5rem 0 .1rem}
+  #recState{color:var(--muted);min-height:1.4em}
+  #levelWrap{height:10px;background:var(--card2);border-radius:5px;overflow:hidden;
+             margin:.6rem auto;max-width:340px;visibility:hidden}
+  #level{height:100%;width:0;background:var(--ok);transition:width .08s}
+  .row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:center}
+  .row.left{justify-content:flex-start}
+  input[type=text],select{font:inherit;background:var(--card2);color:var(--text);
+    border:1px solid var(--border);border-radius:10px;padding:.6rem .8rem;min-height:44px}
+  input[type=text]{flex:1;min-width:180px}
+  label{color:var(--muted);font-size:.9rem}
+  audio{width:100%;margin:.5rem 0}
+  .drop{border:2px dashed var(--border);border-radius:14px;padding:1.1rem;text-align:center;
+        color:var(--muted)}
+  .drop.over{border-color:var(--accent2);color:var(--text)}
+  h2{font-size:1.1rem;margin:1.4rem 0 .2rem}
+  .rec{border-top:1px solid var(--border);padding:.9rem 0}
+  .rec:first-of-type{border-top:0}
+  .rec .title{font-weight:650;font-size:1.05rem;word-break:break-word}
+  .meta{color:var(--muted);font-size:.86rem}
+  .chip{display:inline-block;border-radius:999px;padding:.08rem .6rem;font-size:.8rem;
+        background:var(--card2);color:var(--muted);vertical-align:middle}
+  .chip.done{background:#17351f;color:#7ee2a0}.chip.err{background:#3d1a1c;color:#ff9c9f}
+  .chip.busy{background:#2c2a12;color:#ffd479}
+  .bar{height:8px;background:var(--card2);border-radius:4px;overflow:hidden;margin:.45rem 0}
+  .bar>div{height:100%;background:var(--accent2);transition:width .5s}
+  .transcript{background:var(--card2);border-radius:12px;padding:.8rem .95rem;margin:.55rem 0;
+              white-space:pre-wrap;word-break:break-word}
+  .err{color:#ff9c9f;font-size:.92rem;margin:.4rem 0}
+  .empty{color:var(--muted);text-align:center;padding:1.2rem 0}
+  footer{color:var(--muted);font-size:.82rem;text-align:center;padding:0 1rem 2rem}
+  #toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%) translateY(200%);
+         background:#24314a;color:var(--text);border:1px solid var(--border);
+         padding:.65rem 1.1rem;border-radius:999px;transition:transform .25s;z-index:9;
+         max-width:92vw;text-align:center}
+  #toast.show{transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Voice Recorder &amp; Transcriber</h1>
+  <div class="sub">Record or upload audio — Whisper transcribes it locally on the NUC.
+  Tailnet-only; nothing leaves the home network.</div>
+</header>
+<main>
+  <div id="engineBanner" class="banner"></div>
+  <div id="micBanner" class="banner"></div>
+
+  <section class="card recwrap">
+    <button id="recordBtn" aria-label="Start recording">●</button>
+    <div id="timer">0:00</div>
+    <div id="recState">Tap the button to record</div>
+    <div id="levelWrap"><div id="level"></div></div>
+    <div class="row" id="recControls" style="display:none">
+      <button id="pauseBtn" class="small">Pause</button>
+      <button id="stopBtn" class="small primary">Stop</button>
+    </div>
+    <div id="pending" style="display:none;text-align:left">
+      <audio id="pendingAudio" controls></audio>
+      <div class="row left">
+        <input type="text" id="pendingTitle" aria-label="Title">
+      </div>
+      <div class="row left" style="margin-top:.6rem">
+        <label for="pendingModel">Model</label>
+        <select id="pendingModel"></select>
+        <button id="saveTranscribeBtn" class="primary">Save &amp; transcribe</button>
+        <button id="saveOnlyBtn">Save only</button>
+        <button id="discardBtn" class="danger">Discard</button>
+      </div>
+      <div class="bar" id="uploadBar" style="display:none"><div style="width:0%"></div></div>
+      <div class="meta" id="uploadState"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="drop" id="drop">
+      <div>…or upload an audio file</div>
+      <div class="meta">mp3, m4a, wav, ogg, webm, flac… · up to 250 MB</div>
+      <div style="margin-top:.6rem">
+        <button id="pickBtn" class="primary">Choose audio file</button>
+        <input type="file" id="fileInput" accept="audio/*,.m4a,.opus,.amr" hidden>
+      </div>
+    </div>
+  </section>
+
+  <h2>Recordings</h2>
+  <div class="card" id="list"><div class="empty">Loading…</div></div>
+</main>
+<footer id="versionLine">Voice Recorder &amp; Transcriber</footer>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let status = null, recordings = [], pollTimer = null;
+let mediaRecorder = null, chunks = [], stream = null, audioCtx = null, analyser = null;
+let recStart = 0, pausedTotal = 0, pauseStart = 0, timerInt = null, pendingBlob = null, pendingName = "";
+
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 3200); }
+function fmtDur(s){ if(s==null||isNaN(s)) return "?"; s=Math.round(s);
+  const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60;
+  return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0"); }
+function fmtSize(b){ if(b<1024) return b+" B"; if(b<1048576) return (b/1024).toFixed(0)+" KB";
+  return (b/1048576).toFixed(1)+" MB"; }
+function fmtDate(iso){ const d=new Date(iso); return isNaN(d)?iso:
+  d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}); }
+function esc(s){ const d=document.createElement("div"); d.textContent=s??""; return d.innerHTML; }
+
+async function fetchJSON(url, opts={}, timeoutMs=15000){
+  const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(), timeoutMs);
+  try{ const r=await fetch(url,{...opts,signal:ctl.signal});
+       const data=await r.json().catch(()=>({}));
+       if(!r.ok) throw new Error(data.error||("HTTP "+r.status));
+       return data;
+  }catch(e){ if(e.name==="AbortError") throw new Error("Request timed out — is the NUC reachable?");
+             throw e; }
+  finally{ clearTimeout(t); }
+}
+
+function modelOptions(sel, selected){
+  sel.innerHTML="";
+  for(const m of (status?.engine.models||[])){
+    const o=document.createElement("option"); o.value=m.id;
+    o.textContent=m.label+(m.present?"":" (not installed)"); o.disabled=!m.present;
+    if(m.id===selected) o.selected=true;
+    sel.appendChild(o);
+  }
+}
+
+async function loadStatus(){
+  try{
+    status = await fetchJSON("/api/status");
+    $("versionLine").textContent =
+      `Voice Recorder & Transcriber v${status.version} · local Whisper on the NUC · tailnet-only`;
+    const b=$("engineBanner"), eng=status.engine;
+    if(!eng.available){
+      b.className="banner warn";
+      b.textContent="⚠️ Transcription engine not installed on the NUC yet — recording and " +
+        "upload still work and everything is saved. To enable transcription: " +
+        "sudo apk add whisper.cpp ffmpeg, then run tools/download-models.sh in ~/voice-recorder.";
+    } else {
+      b.className="banner info";
+      const have=eng.models.filter(m=>m.present).map(m=>m.label).join(" · ");
+      b.textContent=`Engine ready (${have}). The NUC CPU is modest, so transcription ` +
+        `takes a few times longer than the recording — progress shows on each item.`;
+    }
+    modelOptions($("pendingModel"), eng.default_model);
+  }catch(e){ toast(e.message); }
+}
+
+const STATUS_LABEL={saved:"Saved",queued:"Queued",converting:"Converting audio…",
+  transcribing:"Transcribing…",done:"Transcribed",error:"Error"};
+
+function renderList(){
+  const list=$("list");
+  if(!recordings.length){ list.innerHTML='<div class="empty">No recordings yet — record or upload one above.</div>'; return; }
+  list.innerHTML = recordings.map(r=>{
+    const busy=["queued","converting","transcribing"].includes(r.status);
+    const chipCls = r.status==="done"?"done":r.status==="error"?"err":busy?"busy":"";
+    let h=`<div class="rec" data-id="${r.id}">
+      <div class="title">${esc(r.title)} <span class="chip ${chipCls}">${STATUS_LABEL[r.status]||r.status}${
+        r.status==="transcribing"&&r.progress!=null?" "+r.progress+"%":""}</span></div>
+      <div class="meta">${fmtDate(r.created)} · ${fmtDur(r.duration)} · ${fmtSize(r.size)}${
+        r.model&&r.status==="done"?" · "+esc(r.model):""}${
+        r.transcribe_seconds?" · transcribed in "+fmtDur(r.transcribe_seconds):""}</div>`;
+    if(busy) h+=`<div class="bar"><div style="width:${r.progress??4}%"></div></div>
+      <div class="meta">${r.status==="queued"?"Waiting for the transcription queue…":
+        "Working on the NUC — you can leave this page; it keeps going."}</div>`;
+    if(r.status==="error"&&r.error) h+=`<div class="err">${esc(r.error)}</div>`;
+    h+=`<audio controls preload="none" src="/api/recordings/${r.id}/audio"></audio>`;
+    if(r.transcript) h+=`<div class="transcript">${esc(r.transcript)}</div>`;
+    h+=`<div class="row left">
+      ${r.transcript?`<button class="small" data-act="copy">Copy transcript</button>
+        <a href="/api/recordings/${r.id}/transcript"><button class="small">Download .txt</button></a>`:""}
+      <a href="/api/recordings/${r.id}/audio" download><button class="small">Download audio</button></a>
+      <select data-act="model" aria-label="Model"></select>
+      <button class="small" data-act="transcribe" ${busy?"disabled":""}>${
+        r.transcript?"Re-transcribe":"Transcribe"}</button>
+      <button class="small" data-act="rename">Rename</button>
+      <button class="small danger" data-act="delete" ${busy?"disabled":""}>Delete</button>
+    </div></div>`;
+    return h;
+  }).join("");
+  list.querySelectorAll(".rec").forEach(el=>{
+    const r=recordings.find(x=>x.id===el.dataset.id);
+    modelOptions(el.querySelector('[data-act="model"]'), r.model||status?.engine.default_model);
+    el.querySelectorAll("[data-act]").forEach(btn=>{
+      if(btn.tagName==="SELECT") return;
+      btn.onclick=()=>act(r, btn.dataset.act, el);
+    });
+  });
+}
+
+async function act(r, action, el){
+  try{
+    if(action==="copy"){
+      try{ await navigator.clipboard.writeText(r.transcript); }
+      catch{ const ta=document.createElement("textarea"); ta.value=r.transcript;
+             document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+      toast("Transcript copied");
+    } else if(action==="delete"){
+      if(!confirm(`Delete “${r.title}” and its transcript? This can't be undone.`)) return;
+      await fetchJSON(`/api/recordings/${r.id}`,{method:"DELETE"});
+      toast("Deleted"); refresh();
+    } else if(action==="rename"){
+      const title=prompt("Title", r.title); if(!title||title===r.title) return;
+      await fetchJSON(`/api/recordings/${r.id}/rename`,
+        {method:"POST",headers:{"Content-Type":"application/json"},
+         body:JSON.stringify({title})});
+      refresh();
+    } else if(action==="transcribe"){
+      const model=el.querySelector('[data-act="model"]').value;
+      await fetchJSON(`/api/recordings/${r.id}/transcribe`,
+        {method:"POST",headers:{"Content-Type":"application/json"},
+         body:JSON.stringify({model})});
+      toast("Queued for transcription"); refresh();
+    }
+  }catch(e){ toast(e.message); }
+}
+
+async function refresh(){
+  try{
+    const data=await fetchJSON("/api/recordings");
+    recordings=data.recordings; renderList();
+    const busy=recordings.some(r=>["queued","converting","transcribing"].includes(r.status));
+    clearTimeout(pollTimer);
+    if(busy) pollTimer=setTimeout(()=>{loadStatus();refresh();}, 2000);
+  }catch(e){ $("list").innerHTML=`<div class="empty">Couldn't load recordings: ${esc(e.message)}</div>`; }
+}
+
+/* ---------- recording ---------- */
+function pickMime(){
+  for(const m of ["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus"])
+    if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  return "";
+}
+function extFor(mime){ return mime.includes("mp4")?".m4a":mime.includes("ogg")?".ogg":".webm"; }
+
+async function startRecording(){
+  if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){
+    toast("Microphone needs the tailnet HTTPS address — upload works anywhere.");
+    return;
+  }
+  try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){ toast("Microphone permission denied or unavailable."); return; }
+  chunks=[]; const mime=pickMime();
+  mediaRecorder=new MediaRecorder(stream, mime?{mimeType:mime}:undefined);
+  mediaRecorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  mediaRecorder.onstop=onRecordingStopped;
+  mediaRecorder.start(1000);
+  recStart=Date.now(); pausedTotal=0; pauseStart=0;
+  $("recordBtn").classList.add("recording"); $("recordBtn").textContent="■";
+  $("recState").textContent="Recording…"; $("recControls").style.display="flex";
+  $("pauseBtn").textContent="Pause"; $("pending").style.display="none";
+  $("levelWrap").style.visibility="visible";
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  analyser=audioCtx.createAnalyser(); analyser.fftSize=512;
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
+  drawLevel();
+  timerInt=setInterval(()=>{
+    const el=(Date.now()-recStart-pausedTotal-(pauseStart?Date.now()-pauseStart:0))/1000;
+    $("timer").textContent=fmtDur(el);
+  },250);
+}
+function drawLevel(){
+  if(!analyser) return;
+  const data=new Uint8Array(analyser.frequencyBinCount);
+  const tick=()=>{ if(!analyser) return;
+    analyser.getByteTimeDomainData(data);
+    let peak=0; for(const v of data) peak=Math.max(peak,Math.abs(v-128)/128);
+    $("level").style.width=Math.min(100,peak*140)+"%";
+    requestAnimationFrame(tick); };
+  tick();
+}
+function stopStream(){
+  stream?.getTracks().forEach(t=>t.stop()); stream=null;
+  analyser=null; audioCtx?.close().catch(()=>{}); audioCtx=null;
+  clearInterval(timerInt); $("levelWrap").style.visibility="hidden";
+}
+function onRecordingStopped(){
+  stopStream();
+  $("recordBtn").classList.remove("recording"); $("recordBtn").textContent="●";
+  $("recControls").style.display="none"; $("recState").textContent="Tap the button to record";
+  const type=mediaRecorder.mimeType||"audio/webm";
+  pendingBlob=new Blob(chunks,{type});
+  pendingName="recording"+extFor(type);
+  showPending("Recording "+new Date().toLocaleString(undefined,
+    {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}));
+}
+$("recordBtn").onclick=()=>{
+  if(mediaRecorder && mediaRecorder.state!=="inactive") mediaRecorder.stop();
+  else startRecording();
+};
+$("stopBtn").onclick=()=>mediaRecorder?.stop();
+$("pauseBtn").onclick=()=>{
+  if(!mediaRecorder) return;
+  if(mediaRecorder.state==="recording"){ mediaRecorder.pause(); pauseStart=Date.now();
+    $("pauseBtn").textContent="Resume"; $("recState").textContent="Paused"; }
+  else if(mediaRecorder.state==="paused"){ mediaRecorder.resume();
+    pausedTotal+=Date.now()-pauseStart; pauseStart=0;
+    $("pauseBtn").textContent="Pause"; $("recState").textContent="Recording…"; }
+};
+
+/* ---------- pending upload ---------- */
+function showPending(title){
+  $("pendingAudio").src=URL.createObjectURL(pendingBlob);
+  $("pendingTitle").value=title;
+  $("pending").style.display="block";
+  $("uploadBar").style.display="none"; $("uploadState").textContent=
+    fmtSize(pendingBlob.size)+" ready";
+  $("pending").scrollIntoView({behavior:"smooth",block:"center"});
+}
+function uploadPending(transcribe){
+  if(!pendingBlob) return;
+  const xhr=new XMLHttpRequest();
+  xhr.open("POST","/api/recordings");
+  xhr.timeout=10*60*1000;
+  xhr.setRequestHeader("Content-Type", pendingBlob.type||"application/octet-stream");
+  xhr.setRequestHeader("X-File-Name", encodeURIComponent(pendingName));
+  xhr.setRequestHeader("X-Title", encodeURIComponent($("pendingTitle").value.trim()));
+  xhr.setRequestHeader("X-Model", $("pendingModel").value);
+  xhr.setRequestHeader("X-Transcribe", transcribe?"1":"0");
+  $("uploadBar").style.display="block";
+  for(const id of ["saveTranscribeBtn","saveOnlyBtn","discardBtn"]) $(id).disabled=true;
+  xhr.upload.onprogress=e=>{ if(e.lengthComputable){
+    const pct=Math.round(e.loaded/e.total*100);
+    $("uploadBar").firstElementChild.style.width=pct+"%";
+    $("uploadState").textContent="Uploading… "+pct+"%"; } };
+  const done=ok=>{ for(const id of ["saveTranscribeBtn","saveOnlyBtn","discardBtn"])
+      $(id).disabled=false;
+    if(ok){ pendingBlob=null; $("pending").style.display="none"; $("timer").textContent="0:00"; }
+    refresh(); };
+  xhr.onload=()=>{ let data={}; try{data=JSON.parse(xhr.responseText);}catch{}
+    if(xhr.status>=200&&xhr.status<300){
+      toast(transcribe?"Saved — transcription queued":"Saved"); done(true);
+    } else { $("uploadState").textContent="Upload failed: "+(data.error||xhr.status); done(false); } };
+  xhr.onerror=()=>{ $("uploadState").textContent="Upload failed — network error. Try again."; done(false); };
+  xhr.ontimeout=()=>{ $("uploadState").textContent="Upload timed out after 10 minutes."; done(false); };
+  xhr.send(pendingBlob);
+}
+$("saveTranscribeBtn").onclick=()=>uploadPending(true);
+$("saveOnlyBtn").onclick=()=>uploadPending(false);
+$("discardBtn").onclick=()=>{ pendingBlob=null; $("pending").style.display="none";
+  $("timer").textContent="0:00"; };
+
+/* ---------- file upload ---------- */
+function takeFile(file){
+  if(!file) return;
+  pendingBlob=file; pendingName=file.name;
+  showPending(file.name.replace(/\.[^.]+$/,""));
+}
+$("pickBtn").onclick=()=>$("fileInput").click();
+$("fileInput").onchange=e=>takeFile(e.target.files[0]);
+const drop=$("drop");
+for(const ev of ["dragover","dragenter"]) drop.addEventListener(ev,e=>{
+  e.preventDefault(); drop.classList.add("over"); });
+for(const ev of ["dragleave","drop"]) drop.addEventListener(ev,e=>{
+  e.preventDefault(); drop.classList.remove("over"); });
+drop.addEventListener("drop",e=>takeFile(e.dataTransfer.files[0]));
+
+/* ---------- boot ---------- */
+if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){
+  const b=$("micBanner"); b.className="banner warn";
+  b.textContent="🎤 Microphone recording needs a secure context — open this page via its " +
+    "tailnet HTTPS address (…ts.net:8488). Uploading an audio file works either way.";
+}
+loadStatus().then(refresh);
+</script>
+</body>
+</html>

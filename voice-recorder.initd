@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+name="Voice Recorder & Transcriber"
+description="Tailnet voice recorder with local Whisper transcription"
+command="/usr/bin/python3"
+command_args="-u /home/avanek/voice-recorder/server.py"
+command_user="avanek:avanek"
+directory="/home/avanek/voice-recorder"
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=10
+respawn_period=60
+output_log="/home/avanek/voice-recorder/server.log"
+error_log="/home/avanek/voice-recorder/server-error.log"
+depend() { need net; }
