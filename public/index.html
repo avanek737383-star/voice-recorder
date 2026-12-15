@@ -6,6 +6,13 @@
 <title>Voice Recorder &amp; Transcriber</title>
 <link rel="icon" href="/favicon.svg">
 <style>
+/* Own momentum scroll container: inside the Service Launcher's fixed
+   viewer iframe on iOS, plain document scrolling can refuse touch
+   scrolling; an explicit overflow region always can, and overscroll
+   containment keeps the hub behind it still. */
+html,body{height:100%}
+body{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+
   :root{--bg:#0f1420;--card:#1a2233;--card2:#222d42;--text:#eef2f8;--muted:#9fb0c3;
         --accent:#e5484d;--accent2:#3e9bff;--ok:#46a758;--warn:#f5a524;--border:#2c3a52}
   *{box-sizing:border-box}

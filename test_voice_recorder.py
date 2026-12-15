@@ -150,5 +150,14 @@ class VoiceRecorderTest(unittest.TestCase):
         self.assertNotIn(b"requestFullscreen", body)
 
 
+class ScrollContainer(unittest.TestCase):
+    def test_page_is_its_own_scroll_container(self):
+        # Regression sweep (Dec 15, 2026): same iOS launcher-iframe scroll
+        # refusal fixed in Subscription Tracker v1.0.1.
+        html = (Path(__file__).parent / 'public' / 'index.html').read_text()
+        self.assertIn("overflow-y:auto", html)
+        self.assertIn("-webkit-overflow-scrolling:touch", html)
+        self.assertIn("overscroll-behavior:contain", html)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
