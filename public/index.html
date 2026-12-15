@@ -273,13 +273,35 @@ function pickMime(){
 }
 function extFor(mime){ return mime.includes("mp4")?".m4a":mime.includes("ogg")?".ogg":".webm"; }
 
+function showMicError(e){
+  const name=(e&&e.name)||"Error";
+  let msg;
+  if(name==="NotAllowedError"||name==="SecurityError")
+    msg="Microphone blocked ("+name+"). If Safari never asked, the page " +
+        "embedding this one was not delegating the mic; if it did ask, " +
+        "allow Microphone for this site in Safari's page settings, then tap record again.";
+  else if(name==="NotFoundError"||name==="OverconstrainedError")
+    msg="No microphone found ("+name+").";
+  else if(name==="NotReadableError"||name==="AbortError")
+    msg="Microphone is busy or unreadable ("+name+") - another app or call may be using it.";
+  else
+    msg="Microphone unavailable ("+name+").";
+  toast(msg);
+  const b=$("micBanner"); b.className="banner warn";
+  b.textContent="🎤 "+msg+" ";
+  const a=document.createElement("a");
+  a.href=location.href; a.target="_blank"; a.rel="noopener";
+  a.textContent="Open Voice Recorder directly ↗";
+  b.appendChild(a);
+  b.scrollIntoView({behavior:"smooth",block:"center"});
+}
 async function startRecording(){
   if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){
     toast("Microphone needs the tailnet HTTPS address — upload works anywhere.");
     return;
   }
   try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
-  catch(e){ toast("Microphone permission denied or unavailable."); return; }
+  catch(e){ showMicError(e); return; }
   chunks=[]; const mime=pickMime();
   mediaRecorder=new MediaRecorder(stream, mime?{mimeType:mime}:undefined);
   mediaRecorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };

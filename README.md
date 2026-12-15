@@ -5,7 +5,7 @@ Record in the browser (or upload an audio file) and get a transcript from
 network. No cloud, no account, no per-minute fees.
 
 - **Live:** https://nucwol3-ssd.taile72a68.ts.net:8488/ (tailnet only)
-- **Version:** see `VERSION` (1.0.0)
+- **Version:** see `VERSION` (1.0.1)
 - **Stack:** Python 3 stdlib server (no pip deps) + `whisper.cpp` + `ffmpeg`
 
 ## Features
@@ -88,3 +88,5 @@ Env overrides: `VOICE_RECORDER_PORT`, `VOICE_RECORDER_HOST`,
 ```sh
 python3 -m unittest test_voice_recorder -v
 ```
+
+- v1.0.1 (Dec 15, 2026): mic failures now name the actual error (NotAllowedError / NotReadableError / ...) with the fix for each, plus an "Open Voice Recorder directly" fallback link. Root cause of the Dec 15 "permission denied" with no prompt: the Service Launcher viewer iframe was not delegating `microphone` to this cross-origin frame (fixed in launcher v1.0.11).
